@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torrent Download</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c1e21; --muted:#6b7280; --accent:#4f46e5; --border:#e5e7eb; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0a6; --accent:#818cf8; --border:#2a2f38; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:640px; margin:0 auto; padding:48px 16px; }
+  h1 { margin:0 0 8px; font-size:2rem; }
+  p.sub { margin:0 0 32px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; border:0; cursor:pointer; font-size:1rem;
+         text-decoration:none; padding:12px 20px; border-radius:8px; font-weight:600; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .btn.alt { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  .bar { height:10px; background:var(--border); border-radius:99px; overflow:hidden; margin-top:20px; display:none; }
+  .bar div { height:100%; width:0; background:var(--accent); transition:width .3s; }
+  #status { margin-top:12px; color:var(--muted); font-size:.9rem; white-space:pre-line; }
+  small.note { display:block; margin-top:16px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Download</h1>
+  <p class="sub">Downloads straight in your browser, no torrent client needed.</p>
+
+  <div class="card">
+    <strong id="name">My File</strong>
+
+    <div class="row">
+      <button class="btn" id="start">Download in browser</button>
+      <!-- Fallback for people with a normal torrent client -->
+      <a class="btn alt" id="magnet" href="#">Open in torrent client</a>
+    </div>
+
+    <div class="bar" id="bar"><div id="fill"></div></div>
+    <div id="status"></div>
+
+    <small class="note">Keep this tab open while it downloads. Works best for files up to a few GB.</small>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/webtorrent@1.9.7/webtorrent.min.js"></script>
+<script>
+  // === CHANGE THIS: paste your magnet link (it must include WebRTC trackers, see notes) ===
+  const MAGNET = "magnet:?xt=urn:btih:2efce1fb32dfe7253c803c3589e6c2e38de9e450&dn=field_weakening_explainer.mp4&tr=udp%3A%2F%2Ftracker.leechers-paradise.org%3A6969&tr=udp%3A%2F%2Ftracker.coppersurfer.tk%3A6969&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=udp%3A%2F%2Ftracker.empire-js.us%3A1337&tr=wss%3A%2F%2Ftracker.btorrent.xyz&tr=wss%3A%2F%2Ftracker.openwebtorrent.com";
+
+  const $ = id => document.getElementById(id);
+  $("magnet").href = MAGNET;
+
+  const fmt = b => b > 1e9 ? (b/1e9).toFixed(2)+" GB" : (b/1e6).toFixed(1)+" MB";
+
+  $("start").addEventListener("click", () => {
+    $("start").disabled = true;
+    $("bar").style.display = "block";
+    $("status").textContent = "Connecting to peers...";
+
+    const client = new WebTorrent();
+    client.on("error", err => { $("status").textContent = "Error: " + err.message; $("start").disabled = false; });
+
+    client.add(MAGNET, torrent => {
+      $("name").textContent = torrent.name;
+
+      const timer = setInterval(() => {
+        $("fill").style.width = (torrent.progress * 100).toFixed(1) + "%";
+        $("status").textContent =
+          (torrent.progress * 100).toFixed(1) + "%  -  " + fmt(torrent.downloaded) + " of " + fmt(torrent.length) +
+          "\nSpeed: " + fmt(torrent.downloadSpeed) + "/s  -  Peers: " + torrent.numPeers;
+      }, 500);
+
+      torrent.on("done", () => {
+        clearInterval(timer);
+        $("fill").style.width = "100%";
+        $("status").textContent = "Done, saving file...";
+        const file = torrent.files.reduce((a, b) => (a.length > b.length ? a : b));
+        file.getBlobURL((err, url) => {
+          if (err) { $("status").textContent = "Error: " + err.message; return; }
+          const a = document.createElement("a");
+          a.href = url; a.download = file.name; a.click();
+          $("status").textContent = "Done! Check your downloads.";
+        });
+      });
+    });
+  });
+</script>
+</body>
+</html>
